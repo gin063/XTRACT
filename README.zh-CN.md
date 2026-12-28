@@ -51,19 +51,25 @@ X 分享菜单 → iOS 原生快捷指令（POST /render）→ Cloudflare Tunnel
   </tr>
 </table>
 
-### 引用带视频（英译中）· 3 层嵌套引用 · 中译英
+### 引用视频 · 引用 X Article · 3 层嵌套引用 · 中译英
 
 <table>
   <tr>
-    <td align="center" width="33%">
+    <td align="center" width="50%">
       <img src="docs/examples/05_elon_quote_zh.jpg" alt="Elon Musk 引用推文英译中" width="100%" /><br />
       <sub><b>引用 + 视频（英译中）</b>· <a href="https://x.com/elonmusk/status/2137416651914317937">@elonmusk</a></sub>
     </td>
-    <td align="center" width="33%">
+    <td align="center" width="50%">
+      <img src="docs/examples/09_quote_article_zh.jpg" alt="Aaron Levie 引用 X Article 英译中" width="100%" /><br />
+      <sub><b>引用 X Article（英译中）</b>· <a href="https://x.com/levie/status/2135987909261930531">@levie</a> 引用 <a href="https://x.com/JayaGup10">@JayaGup10</a>（封面 + 标题与摘要翻译）</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
       <img src="docs/examples/06_nested_3level.jpg" alt="3 层嵌套引用" width="100%" /><br />
       <sub><b>3 层嵌套引用（原文）</b>· <a href="https://x.com/Hinkinstan/status/2123223566246383839">@Hinkinstan</a></sub>
     </td>
-    <td align="center" width="33%">
+    <td align="center" width="50%">
       <img src="docs/examples/07_zh_to_en.jpg" alt="3 层嵌套引用中译英" width="100%" /><br />
       <sub><b>3 层引用（中译英 · 浅色）</b>· <a href="https://x.com/Hinkinstan/status/2123223566246383839">@Hinkinstan</a></sub>
     </td>
@@ -73,8 +79,13 @@ X 分享菜单 → iOS 原生快捷指令（POST /render）→ Cloudflare Tunnel
 ### X Article 全文翻译与图表原位渲染（17,000+ 字符 · 12 张文中图表）
 
 <div align="center">
-  <img src="docs/examples/08_eladgil_article_zh.jpg" alt="Elad Gil X Article 全文翻译预览" width="100%" /><br />
-  <sub><b>X Article 全文（顶部 · 中段图表 · 底部节选）</b>· <a href="https://x.com/eladgil/status/2133665154470683001">@eladgil</a> — <i>AI 10X acceleration in 2027</i>（111 块 / 12 图，1080×25872 高画质 JPG，1 GB VPS 实机耗时约 10 秒）</sub>
+  <a href="docs/examples/08_eladgil_article_zh_full.jpg">
+    <img src="docs/examples/08_eladgil_article_zh.jpg" alt="Elad Gil X Article 全文翻译预览（点击查看完整全文长图）" width="100%" />
+  </a><br />
+  <sub>
+    <b>X Article 全文预览（顶部 · 中段图表 · 底部）</b>· <a href="https://x.com/eladgil/status/2133665154470683001">@eladgil</a> — <i>AI 10X acceleration in 2027</i>（111 块 / 12 图，1 GB VPS 实机耗时约 10 秒）<br />
+    👉 <a href="docs/examples/08_eladgil_article_zh_full.jpg"><b>点击上方图片或此处查看未裁剪完整全文长图（880×21,080）</b></a>
+  </sub>
 </div>
 
 ---

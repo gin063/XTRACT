@@ -10,9 +10,9 @@
 - **内置多厂商 SVG 图标与双语翻译标注（`x-card.js`）**：
   - 抽离顶部 `PROVIDER_ICONS` 映射（内置 `gemini` / `grok` / `openai` / `claude` / `default`），方便用户替换任意自定义 SVG 图标。
   - `renderTransNote` 根据目标语言自动输出本地化标注（如 `en` 输出 `Translated from Chinese`，`zh` 输出 `翻译自英语`）。
-- **中英双语 README 与 8 张名人推文实机渲染画廊**：
+- **中英双语 README 与 9 张名人推文实机渲染画廊**：
   - 编写英文主文档 `README.md` 与中文文档 `README.zh-CN.md`（顶部互链），更新 `server/README.md`，补充各类 API Key 与自定义 SVG 图标教程。
-  - 在 VPS 实机渲染 8 张名人推文/长文样张存入 `docs/examples/`（Jack 第一条推文、Elon Musk 视频与引用英译中、SpaceX 5 图 `+1`、Andrej Karpathy 长推文英译中、3 层嵌套引用原文与中译英、Elad Gil 17,000 字 12 图 X Article 全文翻译）。
+  - 在 VPS 实机渲染 9 张名人推文/长文样张存入 `docs/examples/`（Jack 第一条推文、Elon Musk 视频与引用英译中、Box CEO `@levie` 引用 X Article 英译中、SpaceX 5 图 `+1`、Andrej Karpathy 长推文英译中、3 层嵌套引用原文与中译英、Elad Gil 17,000 字 12 图 X Article 三联预览 + 未裁剪完整全文长图 `08_eladgil_article_zh_full.jpg`）。
 
 **已验证**
 - 语法检查通过（`x-card.js`、`server/server.mjs`），已部署至 VPS 并实机跑通全部 8 张示例渲染（含 `gemini-3.5-flash-lite` 遇 `503` 自动切换 `gemini-flash-lite-latest` 零中断完成 101/101 块 X Article 翻译）。

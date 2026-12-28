@@ -51,19 +51,25 @@ All cards below were rendered directly on a 1 GB RAM VPS running XTRACT.
   </tr>
 </table>
 
-### Quote + Video (EN → ZH) · 3-Level Nested Quote · ZH → EN Translation
+### Quote + Video · Quote X Article · 3-Level Nested Quote · ZH → EN Translation
 
 <table>
   <tr>
-    <td align="center" width="33%">
+    <td align="center" width="50%">
       <img src="docs/examples/05_elon_quote_zh.jpg" alt="Elon Musk quote tweet translated" width="100%" /><br />
       <sub><b>Quote + Video (EN → ZH)</b> · <a href="https://x.com/elonmusk/status/2137416651914317937">@elonmusk</a></sub>
     </td>
-    <td align="center" width="33%">
-      <img src="docs/examples/06_nested_3level.jpg" alt="3-level nested quote" width="100%" /><br />
-      <sub><b>3-Level Nested Quote</b> · <a href="https://x.com/Hinkinstan/status/2123223566246383839">@Hinkinstan</a></sub>
+    <td align="center" width="50%">
+      <img src="docs/examples/09_quote_article_zh.jpg" alt="Aaron Levie quoting an X Article translated" width="100%" /><br />
+      <sub><b>Quote an X Article (EN → ZH)</b> · <a href="https://x.com/levie/status/2135987909261930531">@levie</a> quoting <a href="https://x.com/JayaGup10">@JayaGup10</a> (compact cover + translated title &amp; excerpt)</sub>
     </td>
-    <td align="center" width="33%">
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/examples/06_nested_3level.jpg" alt="3-level nested quote" width="100%" /><br />
+      <sub><b>3-Level Nested Quote (Original)</b> · <a href="https://x.com/Hinkinstan/status/2123223566246383839">@Hinkinstan</a></sub>
+    </td>
+    <td align="center" width="50%">
       <img src="docs/examples/07_zh_to_en.jpg" alt="3-level nested quote ZH to EN" width="100%" /><br />
       <sub><b>3-Level Quote (ZH → EN · Light)</b> · <a href="https://x.com/Hinkinstan/status/2123223566246383839">@Hinkinstan</a></sub>
     </td>
@@ -73,8 +79,13 @@ All cards below were rendered directly on a 1 GB RAM VPS running XTRACT.
 ### Full X Article (17,000+ chars · 12 Inline Charts · Parallel EN → ZH Translation)
 
 <div align="center">
-  <img src="docs/examples/08_eladgil_article_zh.jpg" alt="Elad Gil X Article full translation triptych" width="100%" /><br />
-  <sub><b>Full X Article (Top · Mid Chart · Bottom Excerpt)</b> · <a href="https://x.com/eladgil/status/2133665154470683001">@eladgil</a> — <i>AI 10X acceleration in 2027</i> (111 blocks, 12 charts, 1080×25872 high-quality JPEG, rendered in ~10s on 1 GB RAM VPS)</sub>
+  <a href="docs/examples/08_eladgil_article_zh_full.jpg">
+    <img src="docs/examples/08_eladgil_article_zh.jpg" alt="Elad Gil X Article full translation preview (click for complete full-length image)" width="100%" />
+  </a><br />
+  <sub>
+    <b>Full X Article Preview (Top · Mid Chart · Bottom)</b> · <a href="https://x.com/eladgil/status/2133665154470683001">@eladgil</a> — <i>AI 10X acceleration in 2027</i> (111 blocks, 12 charts, rendered in ~10s on 1 GB RAM VPS)<br />
+    👉 <a href="docs/examples/08_eladgil_article_zh_full.jpg"><b>Click here or the image above to view the complete uncropped full-length image (880×21,080)</b></a>
+  </sub>
 </div>
 
 ---
