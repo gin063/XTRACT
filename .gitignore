@@ -1,0 +1,12 @@
+server/node_modules/
+server/.env
+server/.env.local
+server/.env.save
+__pycache__/
+*.pyc
+*.png
+*.jpg
+*.jpeg
+!sample/*.jpg
+.DS_Store
+Thumbs.db

@@ -1,0 +1,49 @@
+{
+  "id": "1990000000000000001",
+  "url": "https://x.com/lin_writes/status/1990000000000000001",
+  "text": "非常同意最后一句：把「完成」定义成具体指标，能直接过滤掉八成伪需求。\n\n我们团队上个月也做了同样的复盘，最有效的是在立项表里加一栏「怎么证伪」。",
+  "created_timestamp": 1763400000,
+  "author": {
+    "name": "陈野",
+    "screen_name": "chenye_dev",
+    "avatar_url": "",
+    "verification": {
+      "verified": true,
+      "type": "business"
+    }
+  },
+  "replies": 29,
+  "retweets": 184,
+  "likes": 1520,
+  "bookmarks": 412,
+  "views": 68400,
+  "is_note_tweet": false,
+  "replying_to": null,
+  "media": {
+    "photos": []
+  },
+  "quote": {
+    "id": "1990000000000000000",
+    "url": "https://x.com/lin_writes/status/1990000000000000000",
+    "text": "关于「长期主义」，我想写点这一年里真正改变我做事方式的东西。\n\n2. 把「完成」定义得非常具体：\n「首页加载时间降到 1.5 秒以内，并且移动端跳出率下降 10%」才是目标。\n\n#长期主义 @longterm_lab",
+    "created_timestamp": 1763375400,
+    "author": {
+      "name": "林间写字的人",
+      "screen_name": "lin_writes",
+      "avatar_file": "quote_avatar.jpg",
+      "verification": {
+        "verified": true,
+        "type": "individual"
+      }
+    },
+    "media": {
+      "photos": [
+        {
+          "file": "photo1.jpg",
+          "width": 800,
+          "height": 500
+        }
+      ]
+    }
+  }
+}

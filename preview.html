@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>XTRACT 预览</title>
+<style>
+body{font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:#e9ebee;margin:0;padding:24px;color:#222}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+input{flex:1;min-width:320px;padding:8px 10px;border:1px solid #ccc;border-radius:8px;font-size:14px}
+button,select{padding:8px 14px;border-radius:8px;border:1px solid #bbb;background:#fff;font-size:14px;cursor:pointer}
+.cols{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}
+iframe{border:0;width:440px;background:transparent}
+#out img{width:440px;display:block}
+#msg{font-size:13px;color:#555;margin-bottom:10px}
+h3{margin:0 0 8px;font-size:14px;color:#666}
+</style></head>
+<body>
+<div class="bar">
+  <input id="url" placeholder="粘贴 X 帖子链接；留空用 sample/ 示例数据">
+  <select id="theme"><option value="light">浅色</option><option value="dark">深色</option></select>
+  <select id="lang">
+    <option value="">保留原文</option>
+    <option value="zh-cn">简体中文</option>
+    <option value="zh-tw">繁体中文</option>
+    <option value="en">English</option>
+    <option value="ja">日本語</option>
+    <option value="ko">한국어</option>
+  </select>
+  <button id="go">渲染</button>
+  <button id="snap">导出 PNG（走真实截图流程）</button>
+</div>
+<div id="msg"></div>
+<div class="cols">
+  <div><h3>HTML 卡片</h3><iframe id="frame"></iframe></div>
+  <div id="out"></div>
+</div>
+<script>
+let buildCardHTML;
+const $ = (id) => document.getElementById(id);
+
+async function init() {
+  // 直接执行 x-card.js 拿到模板函数，保证预览和手机端是同一份代码
+  const code = await (await fetch("x-card.js")).text();
+  const AsyncFunction = (async () => {}).constructor;
+  ({ buildCardHTML } = await new AsyncFunction(code + "\nreturn { buildCardHTML };")());
+}
+
+async function render() {
+  $("msg").textContent = "加载中…";
+  const link = $("url").value.trim() || "sample";
+  const lang = $("lang").value;
+  const r = await (await fetch("/api/tweet?url=" + encodeURIComponent(link) + "&lang=" + encodeURIComponent(lang))).json();
+  if (r.error) { $("msg").textContent = "出错：" + r.error; return; }
+  const lib = await (await fetch("vendor/modern-screenshot.js")).text();
+  const html = buildCardHTML(r.tweet, { avatar: r.avatar, photos: r.photos, articleCover: r.articleCover, articleMedia: r.articleMedia, quote: r.quote, lib, theme: $("theme").value });
+  const f = $("frame");
+  f.onload = () => { f.style.height = f.contentDocument.getElementById("shot").offsetHeight + "px"; };
+  f.srcdoc = html;
+  $("msg").textContent = `@${r.tweet.author.screen_name} · ${r.tweet.text.length} 字 · ${r.photos.length} 张图 · quote=${!!r.tweet.quote} · tr=${!!(r.tweet.translation && r.tweet.translation.text)} · is_note_tweet=${r.tweet.is_note_tweet}`;
+}
+
+async function snap() {
+  const url = await $("frame").contentWindow.__longshotSnap();
+  const img = new Image();
+  img.onload = () => {
+    $("out").innerHTML = `<h3>导出结果 ${img.naturalWidth}×${img.naturalHeight}（右键可另存）</h3>`;
+    $("out").appendChild(img);
+  };
+  img.src = url;
+  window.__lastPng = url;
+}
+
+$("go").onclick = render;
+$("snap").onclick = snap;
+init().then(render);
+</script>
+</body></html>
