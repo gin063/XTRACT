@@ -11,20 +11,69 @@ const TOKEN = process.env.XTRACT_TOKEN || "";
 const MAX_BYTES = Number(process.env.MAX_BYTES || 10 * 1024 * 1024);
 const DEFAULT_SCALE = Number(process.env.SCALE || 4);
 const PHOTO_SIZE = process.env.PHOTO_SIZE || "large";
-const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || "").trim();
-// Google 滚动别名放在队尾做永久防下架兜底，即使具体版本号（如 gemini-4-hydrogen）退役也能自动平滑切换
+
+// 通用翻译 LLM 配置：支持 Gemini 原生、OpenAI 兼容接口（OpenAI / DeepSeek / xAI Grok / OpenRouter / Ollama 等）与 Anthropic Claude 原生
 const ROLLING_GEMINI_FALLBACKS = ["gemini-flash-lite-latest", "gemini-flash-latest"];
 const DEFAULT_GEMINI_CHAIN = "gemini-3.5-flash-lite,gemini-flash-lite-latest,gemini-3.1-flash-lite,gemini-flash-latest";
-const GEMINI_MODELS = (() => {
-  const configured = (process.env.GEMINI_MODEL || DEFAULT_GEMINI_CHAIN)
+const PROVIDER_DEFAULTS = {
+  openai: { baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini", format: "openai" },
+  deepseek: { baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat", format: "openai" },
+  grok: { baseUrl: "https://api.x.ai/v1", model: "grok-3-mini", format: "openai" },
+  xai: { baseUrl: "https://api.x.ai/v1", model: "grok-3-mini", format: "openai" },
+  openrouter: { baseUrl: "https://openrouter.ai/api/v1", model: "google/gemini-2.5-flash", format: "openai" },
+  claude: { baseUrl: "https://api.anthropic.com/v1", model: "claude-haiku-4-5-20251001", format: "anthropic" },
+  anthropic: { baseUrl: "https://api.anthropic.com/v1", model: "claude-haiku-4-5-20251001", format: "anthropic" },
+};
+
+function resolveLLMConfig() {
+  const customKey = (process.env.LLM_API_KEY || "").trim();
+  const geminiKey = (process.env.GEMINI_API_KEY || "").trim();
+  if (!customKey && !geminiKey) return null;
+
+  if (customKey) {
+    const rawUrl = (process.env.LLM_BASE_URL || "").trim().replace(/\/+$/, "");
+    let provider = (process.env.LLM_PROVIDER || "").trim().toLowerCase();
+    if (!provider) {
+      if (/generativelanguage\.googleapis\.com/i.test(rawUrl)) provider = "gemini";
+      else if (/anthropic\.com/i.test(rawUrl)) provider = "claude";
+      else if (/api\.openai\.com/i.test(rawUrl)) provider = "openai";
+      else if (/deepseek\.com/i.test(rawUrl)) provider = "deepseek";
+      else if (/api\.x\.ai/i.test(rawUrl)) provider = "grok";
+      else if (/openrouter\.ai/i.test(rawUrl)) provider = "openrouter";
+      else provider = "custom";
+    }
+    const preset = PROVIDER_DEFAULTS[provider] || {};
+    const format = (process.env.LLM_API_FORMAT || "").trim().toLowerCase()
+      || (provider === "gemini" ? "gemini" : preset.format || "openai");
+    const baseUrl = rawUrl || preset.baseUrl || "";
+    const models = (process.env.LLM_MODEL || (format === "gemini" ? DEFAULT_GEMINI_CHAIN : preset.model || ""))
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (format === "gemini") {
+      for (const fb of ROLLING_GEMINI_FALLBACKS) {
+        if (!models.includes(fb)) models.push(fb);
+      }
+    }
+    if (!models.length || (format !== "gemini" && !baseUrl)) {
+      console.warn("[llm] Incomplete LLM_* configuration (need LLM_BASE_URL and LLM_MODEL); falling back to FxTwitter");
+      return null;
+    }
+    return { provider: provider === "xai" ? "grok" : provider, format, apiKey: customKey, baseUrl, models };
+  }
+
+  // 向后兼容：仅配置 GEMINI_API_KEY 时直接走 Gemini 原生接口并自动追加滚动别名防下架
+  const models = (process.env.GEMINI_MODEL || DEFAULT_GEMINI_CHAIN)
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
   for (const fb of ROLLING_GEMINI_FALLBACKS) {
-    if (!configured.includes(fb)) configured.push(fb);
+    if (!models.includes(fb)) models.push(fb);
   }
-  return configured;
-})();
+  return { provider: "gemini", format: "gemini", apiKey: geminiKey, baseUrl: "https://generativelanguage.googleapis.com", models };
+}
+
+const LLM_CFG = resolveLLMConfig();
 const UA = "Mozilla/5.0 XTRACT-server";
 
 // 直接加载项目根的 x-card.js，保持手机端、预览页与服务端使用同一份模板
@@ -147,49 +196,102 @@ function cleanForTranslation(t) {
 const modelCooldown = new Map();
 
 function pickActiveModels() {
+  if (!LLM_CFG) return [];
   const now = Date.now();
-  const active = GEMINI_MODELS.filter((m) => (modelCooldown.get(m)?.until || 0) <= now);
+  const active = LLM_CFG.models.filter((m) => (modelCooldown.get(m)?.until || 0) <= now);
   if (active.length) return active;
-  return [...GEMINI_MODELS].sort((a, b) => (modelCooldown.get(a)?.until || 0) - (modelCooldown.get(b)?.until || 0));
+  return [...LLM_CFG.models].sort((a, b) => (modelCooldown.get(a)?.until || 0) - (modelCooldown.get(b)?.until || 0));
 }
 
 function markModelFailure(model, status, msg) {
-  const retired = status === 404 || status === 410 || (status === 400 && /not found|deprecated|no longer available|unsupported/i.test(msg));
+  const retired = status === 404 || status === 410 || (status === 400 && /not found|deprecated|no longer available|unsupported|does not exist/i.test(msg));
   const ttl = retired ? 24 * 60 * 60 * 1000 : 3 * 60 * 1000;
   modelCooldown.set(model, { until: Date.now() + ttl, reason: retired ? `retired(${status})` : `transient(${status || "timeout"})` });
-  console.warn(`[gemini] model=${model} failed (${status || "err"}): ${msg.slice(0, 140)} -> cooldown ${retired ? "24h" : "3m"}`);
+  console.warn(`[llm:${LLM_CFG?.provider}] model=${model} failed (${status || "err"}): ${msg.slice(0, 140)} -> cooldown ${retired ? "24h" : "3m"}`);
 }
 
-async function callGeminiJson(systemPrompt, payload, { timeoutMs = 15000, maxOutputTokens = 8192 } = {}) {
+function parseJsonArrayFromLLM(rawText) {
+  // 兼容推理模型可能输出的 <think>...</think> 块、Markdown 代码块以及被包在对象里的数组
+  const cleaned = String(rawText || "")
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/, "")
+    .trim();
+  const parsed = JSON.parse(cleaned);
+  if (Array.isArray(parsed)) return parsed;
+  if (parsed && typeof parsed === "object") {
+    const arr = Object.values(parsed).find(Array.isArray);
+    if (arr) return arr;
+  }
+  throw new Error("Output is not a JSON array");
+}
+
+async function callLLMJson(systemPrompt, payload, { timeoutMs = 15000, maxOutputTokens = 8192 } = {}) {
   const chain = pickActiveModels();
   let lastErr = null;
+  const userText = JSON.stringify(payload);
+
   for (let i = 0; i < chain.length; i++) {
     const model = chain[i];
-    const generationConfig = {
-      temperature: 0.2,
-      responseMimeType: "application/json",
-      maxOutputTokens,
-    };
-    if (/^gemini-[34]/i.test(model) || /latest$/i.test(model)) {
-      generationConfig.thinkingConfig = { thinkingLevel: "low" };
-    } else if (/^gemini-2\.5/i.test(model)) {
-      generationConfig.thinkingConfig = { thinkingBudget: 0 };
-    }
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-    const bodyStr = JSON.stringify({
-      systemInstruction: { parts: [{ text: systemPrompt }] },
-      contents: [{ parts: [{ text: JSON.stringify(payload) }] }],
-      generationConfig,
-    });
     const perTryTimeout = i < chain.length - 1 ? timeoutMs : Math.max(timeoutMs, 25000);
+    let endpoint, headers, bodyStr;
+
+    if (LLM_CFG.format === "gemini") {
+      const generationConfig = {
+        temperature: 0.2,
+        responseMimeType: "application/json",
+        maxOutputTokens,
+      };
+      if (/^gemini-[34]/i.test(model) || /latest$/i.test(model)) {
+        generationConfig.thinkingConfig = { thinkingLevel: "low" };
+      } else if (/^gemini-2\.5/i.test(model)) {
+        generationConfig.thinkingConfig = { thinkingBudget: 0 };
+      }
+      endpoint = `${LLM_CFG.baseUrl}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+      headers = { "Content-Type": "application/json", "x-goog-api-key": LLM_CFG.apiKey };
+      bodyStr = JSON.stringify({
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents: [{ parts: [{ text: userText }] }],
+        generationConfig,
+      });
+    } else if (LLM_CFG.format === "anthropic") {
+      endpoint = LLM_CFG.baseUrl.endsWith("/messages") ? LLM_CFG.baseUrl : `${LLM_CFG.baseUrl}/messages`;
+      headers = {
+        "Content-Type": "application/json",
+        "x-api-key": LLM_CFG.apiKey,
+        "anthropic-version": "2023-06-01",
+      };
+      bodyStr = JSON.stringify({
+        model,
+        max_tokens: maxOutputTokens,
+        temperature: 0.2,
+        system: systemPrompt,
+        messages: [{ role: "user", content: userText }],
+      });
+    } else {
+      // OpenAI 兼容接口（OpenAI / DeepSeek / xAI Grok / OpenRouter / Qwen / Ollama / vLLM 等）
+      endpoint = LLM_CFG.baseUrl.endsWith("/chat/completions") ? LLM_CFG.baseUrl : `${LLM_CFG.baseUrl}/chat/completions`;
+      headers = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${LLM_CFG.apiKey}`,
+      };
+      bodyStr = JSON.stringify({
+        model,
+        temperature: 0.2,
+        max_tokens: maxOutputTokens,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userText },
+        ],
+      });
+    }
+
     let status = 0;
     try {
       const res = await fetch(endpoint, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": GEMINI_API_KEY,
-        },
+        headers,
         body: bodyStr,
         signal: AbortSignal.timeout(perTryTimeout),
       });
@@ -202,21 +304,30 @@ async function callGeminiJson(systemPrompt, payload, { timeoutMs = 15000, maxOut
         continue;
       }
       const data = await res.json();
-      const parts = data?.candidates?.[0]?.content?.parts || [];
-      const raw = parts.filter((p) => !p.thought && typeof p.text === "string").map((p) => p.text).join("").trim();
-      const jsonStr = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-      const arr = JSON.parse(jsonStr);
-      if (!Array.isArray(arr)) throw new Error("Output is not a JSON array");
+      let raw = "";
+      if (LLM_CFG.format === "gemini") {
+        const parts = data?.candidates?.[0]?.content?.parts || [];
+        raw = parts.filter((p) => !p.thought && typeof p.text === "string").map((p) => p.text).join("");
+      } else if (LLM_CFG.format === "anthropic") {
+        const blocks = data?.content || [];
+        raw = blocks.filter((b) => b?.type === "text" && typeof b.text === "string").map((b) => b.text).join("");
+      } else {
+        const content = data?.choices?.[0]?.message?.content;
+        raw = Array.isArray(content)
+          ? content.filter((p) => p?.type === "text").map((p) => p.text).join("")
+          : String(content || "");
+      }
+      const arr = parseJsonArrayFromLLM(raw);
       modelCooldown.delete(model);
       return { arr, model };
     } catch (err) {
       lastErr = err;
       const msg = String(err?.message || err);
       if (!status) markModelFailure(model, 0, msg);
-      else console.warn(`[gemini] model=${model} parse error:`, msg.slice(0, 140));
+      else console.warn(`[llm:${LLM_CFG.provider}] model=${model} parse error:`, msg.slice(0, 140));
     }
   }
-  throw lastErr || new Error("Gemini translation failed");
+  throw lastErr || new Error("LLM translation failed");
 }
 
 // 为 Draft.js 块的 Bold 样式注入 **加粗** 标记，让 Gemini 翻译时自然保留重点加粗
@@ -336,11 +447,12 @@ async function translateFullArticleWithGemini(tweet, lang) {
       if (!txt || isEchoedUntranslated(e.text, txt)) continue;
       const srcLang = String(item?.source_lang || detectedSrc || "en").toLowerCase();
       if (srcLang && srcLang !== "und") detectedSrc = srcLang;
+      const prov = LLM_CFG.provider;
       if (e.kind === "tweet") {
-        e.node.translation = { text: txt, source_lang: srcLang, target_lang: lang, provider: "gemini" };
+        e.node.translation = { text: txt, source_lang: srcLang, target_lang: lang, provider: prov };
       } else if (e.kind === "article_title") {
         e.article.translated_title = txt;
-        e.article.translation = { source_lang: srcLang, target_lang: lang, provider: "gemini" };
+        e.article.translation = { source_lang: srcLang, target_lang: lang, provider: prov };
       } else if (e.block) {
         e.block.translated_text = txt;
       }
@@ -354,10 +466,10 @@ async function translateFullArticleWithGemini(tweet, lang) {
     let res = null;
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
-        res = await callGeminiJson(systemPrompt, payload, { timeoutMs: 22000, maxOutputTokens: 8192 });
+        res = await callLLMJson(systemPrompt, payload, { timeoutMs: 22000, maxOutputTokens: 8192 });
         break;
       } catch (err) {
-        console.warn(`[gemini-article] chunk=${ci + 1}/${chunks.length} attempt=${attempt} failed:`, err?.message || err);
+        console.warn(`[llm-article] chunk=${ci + 1}/${chunks.length} attempt=${attempt} failed:`, err?.message || err);
         if (attempt < 2) await sleep(400);
       }
     }
@@ -370,12 +482,12 @@ async function translateFullArticleWithGemini(tweet, lang) {
   for (let pass = 1; pass <= 2; pass++) {
     const missing = entries.filter((e) => !e._done);
     if (!missing.length) break;
-    console.warn(`[gemini-article] repair pass=${pass} missing=${missing.length}`);
+    console.warn(`[llm-article] repair pass=${pass} missing=${missing.length}`);
     const repairBatches = [];
     for (let i = 0; i < missing.length; i += 12) repairBatches.push(missing.slice(i, i + 12));
     await runPool(repairBatches, 3, async (batch) => {
       try {
-        const res = await callGeminiJson(
+        const res = await callLLMJson(
           systemPrompt,
           batch.map(({ id, kind, text }) => ({ id, kind, source: text })),
           { timeoutMs: 20000, maxOutputTokens: 8192 }
@@ -383,20 +495,20 @@ async function translateFullArticleWithGemini(tweet, lang) {
         lastModel = res.model;
         applyItems(batch, res.arr);
       } catch (err) {
-        console.warn(`[gemini-article] repair pass=${pass} failed:`, err?.message || err);
+        console.warn(`[llm-article] repair pass=${pass} failed:`, err?.message || err);
       }
     });
   }
 
   if (totalCount > 0 && !article.translation) {
-    article.translation = { source_lang: detectedSrc, target_lang: lang, provider: "gemini" };
+    article.translation = { source_lang: detectedSrc, target_lang: lang, provider: LLM_CFG.provider };
   }
   return { count: totalCount, total: entries.length, model: lastModel, chunks: chunks.length };
 }
 
-// 一次性把主帖 + 最多 3 层嵌套转帖 + 引用帖内 X Article 标题/完整句摘要合并送 Gemini 翻译
-async function translateTreeWithGemini(tweet, lang) {
-  if (!GEMINI_API_KEY || !lang || !GEMINI_MODELS.length) return { count: 0, model: "", chunks: 0 };
+// 一次性把主帖 + 最多 3 层嵌套转帖 + 引用帖内 X Article 标题/完整句摘要合并送 LLM 翻译
+async function translateTreeWithLLM(tweet, lang) {
+  if (!LLM_CFG || !lang) return { count: 0, model: "", chunks: 0 };
   if (tweet.article?.content?.blocks?.length) {
     return translateFullArticleWithGemini(tweet, lang);
   }
@@ -425,13 +537,13 @@ async function translateTreeWithGemini(tweet, lang) {
 
   const targetName = TARGET_LANG_NAME[lang.toLowerCase()] || lang;
   const systemPrompt = [
-    `You are a native-level translator for X (Twitter) posts and X Article previews. Translate each item's "text" into ${targetName}.`,
+    `You are a native-level translator for X (Twitter) posts and X Article previews. Translate each item's "source" into ${targetName} in the "translation" field.`,
     "Rules:",
     `1. Preserve line breaks, @mentions, #hashtags, URLs, emojis, code/API identifiers, and well-known tech/product/brand names in English when natural in ${targetName}.`,
     "2. Make the translation idiomatic, natural, and concise—not literal machine translation.",
     "3. Earlier items may quote later items; use that context for accurate pronoun and terminology consistency.",
     '4. For kind="article_preview", translate complete sentences only: if the input ends mid-sentence due to truncation, omit the trailing incomplete fragment and end cleanly on the last complete sentence.',
-    '5. Return ONLY a valid JSON array matching input order: [{"id":"0","source_lang":"<ISO 639-1 code like en/ja/ko/zh>","text":"<translated text>"}].',
+    '5. Return ONLY a valid JSON array matching input order: [{"id":"0","source_lang":"<ISO 639-1 code like en/ja/ko/zh>","translation":"<translated text>"}].',
   ].join("\n");
 
   const payload = entries.map(({ id, kind, node, text }) => ({
@@ -439,16 +551,18 @@ async function translateTreeWithGemini(tweet, lang) {
     kind,
     author: node.author?.screen_name ? `@${node.author.screen_name}` : "",
     lang: kind === "tweet" ? (node.lang || "") : "",
-    text,
+    source: text,
   }));
 
-  const { arr: parsed, model: usedModel } = await callGeminiJson(systemPrompt, payload, { timeoutMs: 12000, maxOutputTokens: 4096 });
+  const { arr: parsed, model: usedModel } = await callLLMJson(systemPrompt, payload, { timeoutMs: 12000, maxOutputTokens: 4096 });
 
   const byId = new Map(parsed.map((item) => [String(item?.id ?? ""), item]));
+  const prov = LLM_CFG.provider;
   let count = 0;
-  for (const entry of entries) {
-    const item = byId.get(entry.id);
-    const txt = String(item?.text || "").trim();
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    const item = byId.get(entry.id) || (parsed.length === entries.length ? parsed[i] : null);
+    const txt = String(item?.translation || item?.text || "").trim();
     if (!txt) continue;
     const srcLang = String(item?.source_lang || entry.node.lang || "").toLowerCase();
     if (entry.kind === "tweet") {
@@ -456,14 +570,14 @@ async function translateTreeWithGemini(tweet, lang) {
         text: txt,
         source_lang: srcLang,
         target_lang: lang,
-        provider: "gemini",
+        provider: prov,
       };
     } else if (entry.kind === "article_title") {
       entry.article.translated_title = txt;
-      entry.article.translation = { source_lang: srcLang, target_lang: lang, provider: "gemini" };
+      entry.article.translation = { source_lang: srcLang, target_lang: lang, provider: prov };
     } else if (entry.kind === "article_preview") {
       entry.article.translated_preview_text = txt;
-      entry.article.translation = { source_lang: srcLang, target_lang: lang, provider: "gemini" };
+      entry.article.translation = { source_lang: srcLang, target_lang: lang, provider: prov };
     }
     count++;
   }
@@ -720,8 +834,8 @@ const server = http.createServer(async (req, res) => {
   const lang = normalizeLang(u.searchParams.get("lang") || body.lang || "") || "";
 
   try {
-    const useGemini = Boolean(GEMINI_API_KEY && lang);
-    const fxLang = useGemini ? "" : lang;
+    const useLLM = Boolean(LLM_CFG && lang);
+    const fxLang = useLLM ? "" : lang;
 
     const t0 = Date.now();
     const apiRes = await fetchTweet(m[1], m[2], fxLang);
@@ -735,13 +849,13 @@ const server = http.createServer(async (req, res) => {
     let tTr = 0;
     let trInfo = { count: 0, model: "" };
     let tMedia = 0;
-    const trPromise = useGemini
+    const trPromise = useLLM
       ? (async () => {
           const tTr0 = Date.now();
           try {
-            trInfo = await translateTreeWithGemini(tweet, lang);
+            trInfo = await translateTreeWithLLM(tweet, lang);
           } catch (err) {
-            console.error("[gemini] translation failed, falling back to original text:", err?.message || err);
+            console.error(`[llm:${LLM_CFG.provider}] translation failed, falling back to original text:`, err?.message || err);
           }
           tTr = Date.now() - tTr0;
         })()
@@ -763,7 +877,7 @@ const server = http.createServer(async (req, res) => {
     const safeName = String(tweet.author?.screen_name || "x").replace(/[^\w.-]/g, "");
     const artTag = isArticle ? ` article=${tweet.article.content.blocks.length}b/${Object.keys(assets.articleMedia || {}).length}img` : "";
     const trCountTag = trInfo.total ? `${trInfo.count}/${trInfo.total}` : String(trInfo.count);
-    const trTag = useGemini ? ` tr=${tTr}ms(${trInfo.model || "gemini"}:${trCountTag}${trInfo.chunks > 1 ? `/${trInfo.chunks}ch` : ""})` : "";
+    const trTag = useLLM ? ` tr=${tTr}ms(${trInfo.model || LLM_CFG.provider}:${trCountTag}${trInfo.chunks > 1 ? `/${trInfo.chunks}ch` : ""})` : "";
     console.log(`[render] @${safeName}${artTag} scale=${scale} fmt=${ext} dim=${w}x${h} size=${(buf.length / 1024).toFixed(0)}KB api=${tApi}ms${trTag} media=${tMedia}ms render=${tRender}ms`);
     return send(res, 200, mime, buf, {
       "Content-Disposition": `inline; filename="xtract-${safeName}-${tweet.id}.${ext}"`,
@@ -778,7 +892,8 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`XTRACT server listening on http://${HOST}:${PORT} (translate=${GEMINI_API_KEY ? GEMINI_MODELS.join(" -> ") : "fxtwitter"})`);
+  const trSummary = LLM_CFG ? `${LLM_CFG.provider}/${LLM_CFG.format}: ${LLM_CFG.models.join(" -> ")}` : "fxtwitter";
+  console.log(`XTRACT server listening on http://${HOST}:${PORT} (translate=${trSummary})`);
 });
 
 for (const sig of ["SIGINT", "SIGTERM"]) {

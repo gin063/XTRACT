@@ -1,14 +1,20 @@
-// XTRACT — 把 X 长帖渲染成带品牌边框的长图，存入相册。
-// 运行环境：Scriptable（iOS）。电脑上用 preview.html 预览同一套模板。
+// XTRACT — 把 X 推文、嵌套转帖与 X Article 长文渲染为带品牌边框的高清分享长图。
+// 运行环境：云端 Docker 服务端（server/server.mjs）+ 本地预览（preview.html）。
 // 数据来源：FxTwitter 公共接口 api.fxtwitter.com（非 X 官方）。
-// 截图库：modern-screenshot（MIT），首次运行从 CDN 下载并缓存到本地。
 
 const CONFIG = {
-  theme: "auto",        // "auto" 跟随系统 | "light" | "dark"
   brand: "XTRACT",      // 边框上的品牌字
-  maxScale: 3,          // 最高按 3 倍分辨率出图；超长帖自动降低，避免超出 iOS 画布上限
-  libVersion: "4.7.0",
-  defaultLang: "",      // 默认翻译目标语言，"" 表示保留原文（如 "zh" / "en" / "ja"）
+  maxScale: 3,          // 本地 preview.html 导出倍率上限（云端服务端由 server/.env 的 SCALE 控制）
+};
+
+// 翻译引擎 SVG 图标映射（可在此替换任意自定义单色 SVG，尺寸自动对齐右侧字高）
+const PROVIDER_ICONS = {
+  gemini: `<svg class="grok gem" viewBox="0 0 296 298"><path d="M141.201 4.886c2.282-6.17 11.042-6.071 13.184.148l5.985 17.37a184.004 184.004 0 0 0 111.257 113.049l19.304 6.997c6.143 2.227 6.156 10.91.02 13.155l-19.35 7.082a184.001 184.001 0 0 0-109.495 109.385l-7.573 20.629c-2.241 6.105-10.869 6.121-13.133.025l-7.908-21.296a184 184 0 0 0-109.02-108.658l-19.698-7.239c-6.102-2.243-6.118-10.867-.025-13.132l20.083-7.467A183.998 183.998 0 0 0 133.291 26.28l7.91-21.394Z"/></svg>`,
+  grok: `<svg class="grok" viewBox="0 0 24 24"><path d="M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815"/></svg>`,
+  openai: `<svg class="grok" viewBox="0 0 24 24"><path d="M22.282 9.821a6 6 0 0 0-.516-4.91a6.05 6.05 0 0 0-6.51-2.9A6.065 6.065 0 0 0 4.981 4.18a6 6 0 0 0-3.998 2.9a6.05 6.05 0 0 0 .743 7.097a5.98 5.98 0 0 0 .51 4.911a6.05 6.05 0 0 0 6.515 2.9A6 6 0 0 0 13.26 24a6.06 6.06 0 0 0 5.772-4.206a6 6 0 0 0 3.997-2.9a6.06 6.06 0 0 0-.747-7.073M13.26 22.43a4.48 4.48 0 0 1-2.876-1.04l.141-.081l4.779-2.758a.8.8 0 0 0 .392-.681v-6.737l2.02 1.168a.07.07 0 0 1 .038.052v5.583a4.504 4.504 0 0 1-4.494 4.494M3.6 18.304a4.47 4.47 0 0 1-.535-3.014l.142.085l4.783 2.759a.77.77 0 0 0 .78 0l5.843-3.369v2.332a.08.08 0 0 1-.033.062L9.74 19.95a4.5 4.5 0 0 1-6.14-1.646M2.34 7.896a4.5 4.5 0 0 1 2.366-1.973V11.6a.77.77 0 0 0 .388.677l5.815 3.354l-2.02 1.168a.08.08 0 0 1-.071 0l-4.83-2.786A4.504 4.504 0 0 1 2.34 7.872zm16.597 3.855l-5.833-3.387L15.119 7.2a.08.08 0 0 1 .071 0l4.83 2.791a4.494 4.494 0 0 1-.676 8.105v-5.678a.79.79 0 0 0-.407-.667m2.01-3.023l-.141-.085l-4.774-2.782a.78.78 0 0 0-.785 0L9.409 9.23V6.897a.07.07 0 0 1 .028-.061l4.83-2.787a4.5 4.5 0 0 1 6.68 4.66zm-12.64 4.135l-2.02-1.164a.08.08 0 0 1-.038-.057V6.075a4.5 4.5 0 0 1 7.375-3.453l-.142.08L8.704 5.46a.8.8 0 0 0-.393.681zm1.097-2.365l2.602-1.5l2.607 1.5v2.999l-2.597 1.5l-2.607-1.5Z"/></svg>`,
+  claude: `<svg class="grok" viewBox="0 0 24 24"><path d="M17.304 3.541h-3.672l6.696 16.918H24Zm-10.608 0L0 20.459h3.744l1.37-3.553h7.005l1.369 3.553h3.744L10.536 3.541Zm-.371 10.223L8.616 7.82l2.291 5.945Z"/></svg>`,
+  anthropic: `<svg class="grok" viewBox="0 0 24 24"><path d="M17.304 3.541h-3.672l6.696 16.918H24Zm-10.608 0L0 20.459h3.744l1.37-3.553h7.005l1.369 3.553h3.744L10.536 3.541Zm-.371 10.223L8.616 7.82l2.291 5.945Z"/></svg>`,
+  default: `<svg class="grok gem" viewBox="0 0 24 24"><path d="M12 2L14.6 9.4L22 12L14.6 14.6L12 22L9.4 14.6L2 12L9.4 9.4L12 2Z"/></svg>`,
 };
 
 const LANG_ALIAS = {
@@ -104,14 +110,25 @@ function buildCardHTML(tweet, opt) {
     it: "意大利语", th: "泰语", vi: "越南语", id: "印尼语", uk: "乌克兰语", tr: "土耳其语",
     nl: "荷兰语", pl: "波兰语", hi: "印地语",
   };
-  const GROK_ICON = `<svg class="grok" viewBox="0 0 24 24"><path d="M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815"/></svg>`;
-  const GEMINI_ICON = `<svg class="grok gem" viewBox="0 0 296 298"><path d="M141.201 4.886c2.282-6.17 11.042-6.071 13.184.148l5.985 17.37a184.004 184.004 0 0 0 111.257 113.049l19.304 6.997c6.143 2.227 6.156 10.91.02 13.155l-19.35 7.082a184.001 184.001 0 0 0-109.495 109.385l-7.573 20.629c-2.241 6.105-10.869 6.121-13.133.025l-7.908-21.296a184 184 0 0 0-109.02-108.658l-19.698-7.239c-6.102-2.243-6.118-10.867-.025-13.132l20.083-7.467A183.998 183.998 0 0 0 133.291 26.28l7.91-21.394Z"/></svg>`;
+  const LANG_EN = {
+    en: "English", ja: "Japanese", ko: "Korean", zh: "Chinese", "zh-cn": "Chinese", "zh-tw": "Chinese",
+    fr: "French", de: "German", es: "Spanish", pt: "Portuguese", ru: "Russian", ar: "Arabic",
+    it: "Italian", th: "Thai", vi: "Vietnamese", id: "Indonesian", uk: "Ukrainian", tr: "Turkish",
+    nl: "Dutch", pl: "Polish", hi: "Hindi",
+  };
   const renderTransNote = (tr, cls = "") => {
     if (!tr || (!tr.text && !tr.articleOnly)) return "";
     const src = String(tr.source_lang || "").toLowerCase();
-    const label = LANG_ZH[src] || tr.source_lang_en || (src ? src.toUpperCase() : "原文");
-    const icon = tr.provider === "gemini" ? GEMINI_ICON : (!tr.provider || tr.provider === "grok" ? GROK_ICON : "");
-    return `<div class="tr-note ${cls}">${icon}<span>翻译自${esc(label)}</span></div>`;
+    const tgt = String(tr.target_lang || "").toLowerCase();
+    const prov = String(tr.provider || "grok").toLowerCase();
+    const icon = PROVIDER_ICONS[prov] || PROVIDER_ICONS.default;
+    let caption;
+    if (tgt.startsWith("en")) {
+      caption = `Translated from ${LANG_EN[src] || tr.source_lang_en || (src ? src.toUpperCase() : "original")}`;
+    } else {
+      caption = `翻译自${LANG_ZH[src] || tr.source_lang_en || (src ? src.toUpperCase() : "原文")}`;
+    }
+    return `<div class="tr-note ${cls}">${icon}<span>${esc(caption)}</span></div>`;
   };
 
   const renderArticle = (article, coverSrc) => {
@@ -534,230 +551,4 @@ ${lib ? `<script>${lib}</script>` : ""}
   };
 })();
 </script></body></html>`;
-}
-
-// ---------------------------------------------------------------- Scriptable 主流程
-async function main() {
-  const asList = (v) => !v ? [] : Array.isArray(v) ? v : [v];
-  const asText = (v) => !v ? "" : typeof v === "string" ? v : JSON.stringify(v);
-  const readLocal = (s) => {
-    const m = String(s || "").match(/^file:\/\/(.+)$/i);
-    if (!m) return "";
-    try {
-      const path = decodeURIComponent(m[1]);
-      const fm = FileManager.local();
-      if (!fm.fileExists(path)) return "";
-      const txt = fm.readString(path);
-      if (txt) return txt;
-      const d = Data.fromFile(path);
-      if (!d) return "";
-      const rawStr = d.toRawString();
-      if (rawStr) return rawStr;
-      const bytes = d.getBytes();
-      if (bytes && bytes.length <= 65536) {
-        return bytes.map((b) => (b >= 32 && b < 127 ? String.fromCharCode(b) : " ")).join("");
-      }
-    } catch (_) {}
-    return "";
-  };
-  const sources = [
-    ...asList(args.shortcutParameter).map((v) => () => asText(v)),
-    ...asList(args.urls).map((v) => () => asText(v)),
-    ...asList(args.plainTexts).map((v) => () => asText(v)),
-    ...asList(args.fileURLs).map((v) => () => asText(v)),
-    () => Pasteboard.paste() || "",
-  ];
-  const urlRe = /(?:(?:mobile\.)?(?:x|twitter))\.com\/([^/?#]+)\/status(?:es)?\/(\d+)/i;
-  let input = "", firstNonEmpty = "";
-  for (const get of sources) {
-    const raw = get();
-    if (!firstNonEmpty && raw) firstNonEmpty = raw;
-    const s = urlRe.test(raw) ? raw : readLocal(raw);
-    if (urlRe.test(s)) { input = s; break; }
-  }
-  const m = input.match(urlRe);
-  if (!m) throw new Error("没找到 X 帖子链接。\n收到的内容：" + firstNonEmpty.slice(0, 120));
-
-  // 从快捷指令 Texts / 词典参数 / 文本末段解析目标语言；未传则用 CONFIG.defaultLang
-  let lang = normalizeLang(CONFIG.defaultLang) || "";
-  if (args.shortcutParameter && typeof args.shortcutParameter === "object" && !Array.isArray(args.shortcutParameter) && args.shortcutParameter.lang != null) {
-    const l = normalizeLang(args.shortcutParameter.lang);
-    if (l !== null) lang = l;
-  } else {
-    const langCandidates = [
-      ...asList(args.plainTexts).map(asText),
-      ...asList(args.shortcutParameter).map(asText).flatMap((s) => s.split(/[\r\n|]+/)),
-    ];
-    for (const item of langCandidates) {
-      if (urlRe.test(item)) continue;
-      const l = normalizeLang(item);
-      if (l !== null) { lang = l; break; }
-    }
-  }
-
-  const needsTranslation = (t) => {
-    if (!t || !lang || (t.translation && t.translation.text)) return false;
-    const src = String(t.lang || "").toLowerCase();
-    if (/^(zxx|qam|qme|qht|qst|art)$/.test(src)) return false;
-    const targetBase = lang.toLowerCase().split("-")[0];
-    if (src && (src === lang.toLowerCase() || src.split("-")[0] === targetBase)) return false;
-    const plain = String(t.text || "").replace(/https?:\/\/\S+/gi, "").replace(/@\w+/g, "").trim();
-    if (plain.length < 2) return false;
-    if (targetBase === "zh" && /[\u4e00-\u9fff]/.test(plain) && !/[A-Za-z\u3040-\u30ff\uac00-\ud7af]/.test(plain)) return false;
-    return true;
-  };
-  const fetchTweet = async (user, id) => {
-    const u = `https://api.fxtwitter.com/${user}/status/${id}${lang ? "/" + encodeURIComponent(lang) : ""}`;
-    let out = await new Request(u).loadJSON();
-    // FxTwitter 调 Grok 翻译偶发静默超时返回 translation:null，补试最多 2 次
-    for (let i = 0; i < 2 && out && out.code === 200 && needsTranslation(out.tweet); i++) {
-      await sleep(450);
-      try {
-        const retry = await new Request(u).loadJSON();
-        if (retry && retry.code === 200 && retry.tweet) out = retry;
-      } catch (_) {}
-    }
-    return out;
-  };
-  const res = await fetchTweet(m[1], m[2]);
-  if (res.code !== 200 || !res.tweet) throw new Error(`FxTwitter 返回 ${res.code}：${res.message || "未知错误"}`);
-  const tweet = res.tweet;
-
-  // FxTwitter 外层接口只返回 1 层转帖且常漏转帖翻译/长文；再抓一次被转帖可补齐 3 层嵌套、翻译与 X Article
-  const enrichQuote = async (t, depth = 0) => {
-    const q = t && t.quote;
-    if (!q || q.type === "tombstone" || !q.id || !q.author || !q.author.screen_name || depth >= 2) return;
-    if (depth === 1 && !needsTranslation(q)) return;
-    try {
-      const qRes = await fetchTweet(q.author.screen_name, q.id);
-      if (qRes && qRes.code === 200 && qRes.tweet) {
-        if (!(qRes.tweet.translation && qRes.tweet.translation.text) && q.translation && q.translation.text) {
-          qRes.tweet.translation = q.translation;
-        }
-        t.quote = qRes.tweet;
-        if (depth === 0) await enrichQuote(t.quote, 1);
-      }
-    } catch (_) {}
-  };
-  await enrichQuote(tweet, 0);
-
-  const toDataURL = async (url) => {
-    const data = await new Request(url).load();
-    const mime = /\.png(\?|$)/i.test(url) ? "image/png" : "image/jpeg";
-    return `data:${mime};base64,${data.toBase64String()}`;
-  };
-  const sized = (url) => url.replace(/\?.*$/, "") + "?name=medium";
-
-  const loadAssets = async (t, depth = 0) => {
-    if (!t || t.type === "tombstone" || !t.author) return null;
-    const av = t.author.avatar_url;
-    const avatar = av ? await toDataURL(av.replace(/_(normal|bigger|200x200)\./, "_400x400.")) : "";
-    const m = t.media || {};
-    const items = (m.all || [...(m.photos || []), ...(m.videos || [])]).slice(0, 4);
-    const photos = [];
-    for (const p of items) {
-      const isVideo = p.type === "video" || p.type === "gif";
-      const src = isVideo ? p.thumbnail_url : sized(p.url);
-      if (src) photos.push({ src: await toDataURL(src), width: p.width, height: p.height, video: isVideo });
-    }
-    const coverUrl = t.article && t.article.cover_media && t.article.cover_media.media_info && t.article.cover_media.media_info.original_img_url;
-    let articleCover = "";
-    if (coverUrl) {
-      try { articleCover = await toDataURL(sized(coverUrl)); } catch (_) {}
-    }
-    const articleMedia = {};
-    if (depth === 0 && t.article && Array.isArray(t.article.media_entities)) {
-      for (const me of t.article.media_entities) {
-        const mid = me && me.media_id ? String(me.media_id) : "";
-        const url = me && me.media_info && (me.media_info.original_img_url || me.media_info.preview_image_url);
-        if (mid && url) {
-          try { articleMedia[mid] = await toDataURL(sized(url)); } catch (_) {}
-        }
-      }
-    }
-    const quote = depth < 2 && t.quote && t.quote.type !== "tombstone" && t.quote.author
-      ? await loadAssets(t.quote, depth + 1)
-      : null;
-    return { avatar, photos, articleCover, articleMedia, quote };
-  };
-
-  const assets = await loadAssets(tweet, 0);
-
-  const theme = CONFIG.theme === "auto" ? (Device.isUsingDarkAppearance() ? "dark" : "light") : CONFIG.theme;
-  const html = buildCardHTML(tweet, { ...assets, lib: await loadLib(), theme });
-
-  const wv = new WebView();
-  await wv.loadHTML(html);
-  // WKWebView 的 evaluateJavaScript 会尝试把末尾表达式返回值传回原生；
-  // 原样写 .then().catch() 会返回 Promise，触发「返回结果的类型不受支持」，故用 IIFE 同步返回 0
-  const out = await wv.evaluateJavaScript(`(function(){
-    try {
-      if (!window.__longshotSnap) { completion("ERR:no_snap"); return 0; }
-      window.__longshotSnap()
-        .then(function(r){ completion(typeof r === "string" ? r : "ERR:bad_type:" + typeof r); })
-        .catch(function(e){ completion("ERR:" + (e && e.message || e)); });
-    } catch (e) {
-      completion("ERR:" + (e && e.message || e));
-    }
-    return 0;
-  })()`, true);
-  if (!out || !String(out).startsWith("data:image/") || !String(out).includes(",")) {
-    throw new Error("渲染失败：" + String(out).slice(0, 120));
-  }
-
-  const raw = Data.fromBase64String(String(out).split(",")[1]);
-  const img = raw && Image.fromData(raw);
-  if (!img) throw new Error("图片解码失败，输出长度：" + String(out).length);
-  Photos.save(img);
-  // Photos.save 无返回值（底层异步写相册），等系统落盘后再提示并退出，避免后台挂起导致未入库或下次连出两张
-  await sleep(2000);
-
-  await notify("已存入相册", `@${tweet.author.screen_name} · ${img.size.width}×${img.size.height}`);
-}
-
-const sleep = (ms) => new Promise((r) => Timer.schedule(ms, false, r));
-
-async function notify(title, body) {
-  const n = new Notification();
-  n.title = title;
-  n.body = body;
-  n.setTriggerDate(new Date(Date.now() + 200));
-  await n.schedule();
-  await sleep(400);
-}
-
-async function loadLib() {
-  const fm = FileManager.local();
-  const path = fm.joinPath(fm.documentsDirectory(), `modern-screenshot-${CONFIG.libVersion}.js`);
-  if (fm.fileExists(path)) return fm.readString(path);
-  const urls = [
-    `https://cdn.jsdelivr.net/npm/modern-screenshot@${CONFIG.libVersion}/dist/index.js`,
-    `https://unpkg.com/modern-screenshot@${CONFIG.libVersion}/dist/index.js`,
-  ];
-  for (const u of urls) {
-    try {
-      const code = await new Request(u).loadString();
-      if (code.includes("domToPng")) { fm.writeString(path, code); return code; }
-    } catch (e) { /* 换下一个源 */ }
-  }
-  throw new Error("截图库下载失败，请检查网络后重试。");
-}
-
-if (typeof WebView !== "undefined" && typeof Script !== "undefined") {
-  try {
-    await main();
-  } catch (e) {
-    const msg = String(e && e.message || e);
-    if (typeof config !== "undefined" && !config.runsInApp) {
-      // 快捷指令后台（Siri 扩展）不支持 Alert，改发通知并把真实错误抛回给快捷指令
-      try { await notify(`${CONFIG.brand} 出错`, msg); } catch (_) {}
-      throw e;
-    }
-    const al = new Alert();
-    al.title = `${CONFIG.brand} 出错`;
-    al.message = msg;
-    al.addAction("好");
-    await al.present();
-  }
-  Script.complete();
 }

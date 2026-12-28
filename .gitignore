@@ -8,5 +8,6 @@ __pycache__/
 *.jpg
 *.jpeg
 !sample/*.jpg
+!docs/examples/*.jpg
 .DS_Store
 Thumbs.db

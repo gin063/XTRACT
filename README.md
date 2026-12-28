@@ -1,85 +1,264 @@
+<div align="center">
+
 # XTRACT
 
-将任意 X（Twitter）帖子、3 层嵌套转帖与 **X Article 长文（含内嵌图表）** 一键渲染为带头像取色渐变边框的高清分享长图，并支持基于 Gemini API 的全文翻译。
+**Turn any X (Twitter) post, 3-level nested quote, or full X Article (with inline charts) into a high-resolution share card — with optional AI translation from any LLM.**
 
-支持两种运行方式：
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-1. **VPS 自托管服务端（推荐）**：Docker + 无头 Chromium + Cloudflare Tunnel，iPhone 原生「快捷指令」直连出图存相册，免 Scriptable、不切 App、不占公网端口，支持 X Article 全文翻译与 4× 高清出图。详见 [server/README.md](server/README.md)。
-2. **纯手机本地（Scriptable）**：零服务器成本，把 `x-card.js` 放进 iOS Scriptable 即可在本地 WebView 渲染出图。
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
----
+</div>
 
-## 核心特性
+```text
+X Share Sheet → iOS Shortcut (POST /render) → Cloudflare Tunnel (HTTPS)
+  → Docker Server (Node 22 + Headless Chromium)
+    ├── FxTwitter API (tweet / 3-level quotes / X Article Draft.js + media)
+    └── Any LLM API (Gemini / OpenAI / DeepSeek / Grok / Claude / OpenRouter / Ollama)
+  → High-Res Card (4x PNG / Smart High-Quality JPEG) → Saved to Photos
+```
 
-- **X 原生视觉还原**：精确对齐 X 官方 `24×24` 互动矢量图标、认证徽章、引用排版与深/浅双主题，自动提取作者头像主色生成外框渐变。
-- **3 层嵌套转帖**：自动补抓被转帖，还原「主帖 → 2 层卡片 → 3 层左竖线引用」原生层次。
-- **X Article 全文渲染与翻译**：
-  - 主帖为 X Article 时自动切入 `540px` 宽长文版式，按原顺序还原封面、多级标题、列表、加粗、引用、代码块与全部内嵌图表。
-  - 按自然章节并发分段调 Gemini 翻译，带防回显校验与自动补翻；超长图按高度自动选最优倍率并切换高画质 JPEG，1 GB 内存 VPS 也能在 ~10 秒内出图。
-  - 被引用帖内附带的 X Article 保持紧凑预览卡（标题 + 完整句摘要翻译）。
-- **模型防下架容灾链**：内置 Gemini 多模型回退与单模型冷却机制（`404/410` 冷却 24 小时、`503/429`/超时冷却 3 分钟），队尾自动兜底 Google 官方滚动别名（`gemini-flash-lite-latest`、`gemini-flash-latest`）。
-- **多图与竖图优化**：单张竖图支持至 `2.2` 高宽比（完整展示手机竖屏截图），超过 4 张图自动按 X 原生四宫格并在第 4 格叠加 `+N` 角标。
+> Cloud-server rendering architecture (self-hosted Docker + Cloudflare Tunnel, zero open ports, 1 GB RAM VPS friendly). Works natively with iOS Shortcuts without leaving the X app.
 
 ---
 
-## 目录结构
+## Showcase (Live Server Renders)
 
-| 路径 | 作用 |
-|---|---|
-| `x-card.js` | **唯一渲染模板**（`buildCardHTML`），服务端、电脑预览与 Scriptable 共用同一份代码 |
-| `server/` | Docker 服务端（Node 22 + Playwright Chromium + Cloudflare Tunnel），含部署与快捷指令教程 |
-| `preview.html` + `preview_server.py` | 电脑端本地预览与调试服务 |
-| `snap_test.py` | 本地无头浏览器截图自测脚本 |
-| `make_sample.py` / `sample/` | 离线示例数据与图片生成脚本 |
-| `vendor/modern-screenshot.js` | `modern-screenshot` 4.7.0（MIT），供本地预览使用 |
+All cards below were rendered directly on a 1 GB RAM VPS running XTRACT.
+
+### Short Post · Video · Multi-Photo (`+N`) · Long Post (EN → ZH)
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/examples/01_jack_short.jpg" alt="Jack Dorsey first tweet" width="100%" /><br />
+      <sub><b>Short Post (Light)</b> · <a href="https://x.com/jack/status/20">@jack</a> — the first tweet ever</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/examples/02_elon_video.jpg" alt="Elon Musk sink video" width="100%" /><br />
+      <sub><b>Video Post (Dark)</b> · <a href="https://x.com/elonmusk/status/1585341984679469056">@elonmusk</a> — "let that sink in!"</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/examples/03_spacex_photos.jpg" alt="SpaceX Starship 5 photos" width="100%" /><br />
+      <sub><b>Multi-Photo 2×2 + <code>+N</code> Overlay</b> · <a href="https://x.com/SpaceX/status/2135780924340228108">@SpaceX</a> (5 photos)</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/examples/04_karpathy_long_zh.jpg" alt="Andrej Karpathy vibe coding EN to ZH" width="100%" /><br />
+      <sub><b>Long Note Post + EN → ZH</b> · <a href="https://x.com/karpathy/status/1886192184808149383">@karpathy</a> — "vibe coding"</sub>
+    </td>
+  </tr>
+</table>
+
+### Quote + Video (EN → ZH) · 3-Level Nested Quote · ZH → EN Translation
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/examples/05_elon_quote_zh.jpg" alt="Elon Musk quote tweet translated" width="100%" /><br />
+      <sub><b>Quote + Video (EN → ZH)</b> · <a href="https://x.com/elonmusk/status/2137416651914317937">@elonmusk</a></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/examples/06_nested_3level.jpg" alt="3-level nested quote" width="100%" /><br />
+      <sub><b>3-Level Nested Quote</b> · <a href="https://x.com/Hinkinstan/status/2123223566246383839">@Hinkinstan</a></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/examples/07_zh_to_en.jpg" alt="3-level nested quote ZH to EN" width="100%" /><br />
+      <sub><b>3-Level Quote (ZH → EN · Light)</b> · <a href="https://x.com/Hinkinstan/status/2123223566246383839">@Hinkinstan</a></sub>
+    </td>
+  </tr>
+</table>
+
+### Full X Article (17,000+ chars · 12 Inline Charts · Parallel EN → ZH Translation)
+
+<div align="center">
+  <img src="docs/examples/08_eladgil_article_zh.jpg" alt="Elad Gil X Article full translation triptych" width="100%" /><br />
+  <sub><b>Full X Article (Top · Mid Chart · Bottom Excerpt)</b> · <a href="https://x.com/eladgil/status/2133665154470683001">@eladgil</a> — <i>AI 10X acceleration in 2027</i> (111 blocks, 12 charts, 1080×25872 high-quality JPEG, rendered in ~10s on 1 GB RAM VPS)</sub>
+</div>
 
 ---
 
-## 快速开始
+## Features
 
-### 方式一：VPS 服务端 + iOS 原生快捷指令（推荐）
+- **X-Native Visual Fidelity**: Official X `24×24` action icons, verified badges, avatar-extracted gradient frame, light/dark themes, and variable `Inter` + `Noto Sans SC` typography.
+- **3-Level Nested Quote Tweets**: Automatically fetches nested quotes to reconstruct `Main Post → Level 2 Card → Level 3 Vertical-Bar Quote`.
+- **Full X Article Rendering & Translation**:
+  - When the main post is an X Article, switches to a `540px` editorial layout restoring cover image, title, headings, lists, bold spans, quotes, code blocks, and all inline charts in exact original order.
+  - Splits long articles by section headings and translates chunks in parallel, with automatic echo-rejection and missed-item repair.
+  - Measures article height before capture to pick optimal scale (`1080–1620px` wide) and switches long multi-chart articles to `quality=92` JPEG to stay crisp and under `10 MB` on 1 GB RAM servers.
+  - X Articles attached inside quoted tweets stay compact (cover + translated title + complete-sentence preview).
+- **Any LLM API Supported**: Works natively with **Google Gemini**, **OpenAI**, **DeepSeek**, **xAI Grok**, **Anthropic Claude**, **OpenRouter**, **Ollama / vLLM**, or any OpenAI-compatible endpoint — with multi-model failover chains and automatic per-model cooldown (`404/410` retired model → 24h cooldown; `503/429`/timeout → 3m cooldown).
+- **Smart Media Layouts**: Single portrait photos preserve up to `2.2` aspect ratio (full phone screenshots without cropping); `>4` photos render as a native `2×2` grid with a `+N` overlay badge on the 4th tile.
 
-见 [server/README.md](server/README.md)，全程约 5 分钟完成 Docker 启动、Cloudflare Tunnel 绑定与 iPhone 快捷指令配置。
+---
 
-### 方式二：电脑端本地预览
+## Quick Start (Cloud Server + iOS Shortcut)
+
+For full Cloudflare Tunnel and iOS Shortcut setup steps, see [server/README.md](server/README.md).
+
+```bash
+git clone https://github.com/gin063/XTRACT.git /opt/x-card
+cd /opt/x-card/server
+cp .env.example .env
+nano .env   # set XTRACT_TOKEN, CF_TUNNEL_TOKEN, and your LLM API key
+docker compose up -d --build
+```
+
+Verify health:
+
+```bash
+curl http://127.0.0.1:8780/health
+# {"ok":true}
+```
+
+### API Reference (`POST /render`)
+
+```bash
+curl -X POST https://your-domain/render \
+  -H "Content-Type: application/json" \
+  -H "X-Token: YOUR_XTRACT_TOKEN" \
+  -d '{"url":"https://x.com/jack/status/20","theme":"dark","lang":"zh-cn"}' \
+  --output card.png
+```
+
+| Parameter | Required | Values / Notes |
+|---|---|---|
+| `url` | Yes | Any `x.com` / `twitter.com` status URL (including X Articles) |
+| `token` | If `XTRACT_TOKEN` is set | Can also be sent via `X-Token` or `Authorization: Bearer ...` |
+| `theme` | No | `light` (default) or `dark` |
+| `lang` | No | Empty (keep original), `zh-cn`, `zh-tw`, `en`, `ja`, `ko`, etc. |
+
+---
+
+## Configure Your Translation API Key (Any LLM)
+
+Edit `server/.env` and restart with `docker compose up -d --build xtract`. If neither key is set, XTRACT falls back to FxTwitter's built-in translation.
+
+### Option A — Google Gemini API (Recommended)
+
+Supports native Gemini REST API, comma-separated failover chains, and automatic rolling-alias fallback (`gemini-flash-lite-latest`, `gemini-flash-latest`) so retired model IDs never break your server:
+
+```ini
+GEMINI_API_KEY=your-google-ai-studio-key
+GEMINI_MODEL=gemini-3.5-flash-lite,gemini-flash-lite-latest,gemini-3.1-flash-lite,gemini-flash-latest
+```
+
+### Option B — Any Other LLM API (OpenAI / DeepSeek / Grok / Claude / OpenRouter / Local)
+
+Whenever `LLM_API_KEY` is set, it takes precedence over `GEMINI_API_KEY`. Copy one preset into `server/.env`:
+
+<details>
+<summary><b>OpenAI (GPT-4o-mini / GPT-4.1-mini / GPT-5-mini)</b></summary>
+
+```ini
+LLM_PROVIDER=openai
+LLM_BASE_URL=https://api.openai.com/v1
+LLM_API_KEY=sk-...
+LLM_MODEL=gpt-4o-mini
+```
+
+</details>
+
+<details>
+<summary><b>DeepSeek</b></summary>
+
+```ini
+LLM_PROVIDER=deepseek
+LLM_BASE_URL=https://api.deepseek.com/v1
+LLM_API_KEY=sk-...
+LLM_MODEL=deepseek-chat
+```
+
+</details>
+
+<details>
+<summary><b>xAI Grok</b></summary>
+
+```ini
+LLM_PROVIDER=grok
+LLM_BASE_URL=https://api.x.ai/v1
+LLM_API_KEY=xai-...
+LLM_MODEL=grok-3-mini
+```
+
+</details>
+
+<details>
+<summary><b>Anthropic Claude (Native Messages API)</b></summary>
+
+```ini
+LLM_PROVIDER=claude
+LLM_BASE_URL=https://api.anthropic.com/v1
+LLM_API_KEY=sk-ant-...
+LLM_MODEL=claude-haiku-4-5-20251001
+```
+
+</details>
+
+<details>
+<summary><b>OpenRouter / Qwen / SiliconFlow / Ollama / Any OpenAI-Compatible Endpoint</b></summary>
+
+```ini
+LLM_PROVIDER=custom
+LLM_BASE_URL=https://openrouter.ai/api/v1
+LLM_API_KEY=sk-or-...
+LLM_MODEL=google/gemini-2.5-flash,openai/gpt-4o-mini
+# Optional protocol override: auto (default) | openai | anthropic | gemini
+LLM_API_FORMAT=auto
+```
+
+</details>
+
+> Multiple models can be comma-separated in `LLM_MODEL` (e.g. `model-a,model-b`) to enable automatic failover and cooldown.
+
+---
+
+## Customize the Translation Badge SVG Icon
+
+The translation note (`✦ Translated from English` / `✦ 翻译自英语`) automatically picks its SVG icon from `PROVIDER_ICONS` at the top of [x-card.js](x-card.js) using `LLM_PROVIDER`:
+
+```js
+// x-card.js (lines 11–18)
+const PROVIDER_ICONS = {
+  gemini: `<svg class="grok gem" viewBox="0 0 296 298"><path d="..."/></svg>`,
+  grok: `<svg class="grok" viewBox="0 0 24 24"><path d="..."/></svg>`,
+  openai: `<svg class="grok" viewBox="0 0 24 24"><path d="..."/></svg>`,
+  claude: `<svg class="grok" viewBox="0 0 24 24"><path d="..."/></svg>`,
+  default: `<svg class="grok gem" viewBox="0 0 24 24"><path d="..."/></svg>`,
+};
+```
+
+To add or replace an icon (for example, `deepseek` or your own custom brand):
+
+1. Add a monochrome `<svg class="grok" viewBox="0 0 24 24"><path d="..."/></svg>` entry under `PROVIDER_ICONS` in [x-card.js](x-card.js) (do not hardcode `fill="#..."` — `.grok` inherits `fill: currentColor` so it adapts to both Light and Dark themes).
+2. Set `LLM_PROVIDER=deepseek` (matching the key you added) in `server/.env`.
+3. Rebuild the container:
+   ```bash
+   cd /opt/x-card/server && docker compose up -d --build xtract
+   ```
+
+---
+
+## Local Preview & Development
 
 ```bash
 python preview_server.py
-# 浏览器打开 http://localhost:8765/preview.html，粘贴任意 X 帖子链接即可预览
+# Open http://localhost:8765/preview.html
 ```
 
-无头自测导出 PNG（需已安装 `playwright`）：
-
-```bash
-python snap_test.py out.png [帖子链接|sample] [light|dark] [语言代码]
-```
-
-### 方式三：纯手机本地运行（Scriptable，免服务器）
-
-1. App Store 安装 **Scriptable**（免费）。
-2. 将 `x-card.js` 完整放入 iCloud `Scriptable` 目录，命名为 `XTRACT.js`。
-3. 在 iPhone「快捷指令」新建快捷指令 `XTRACT`：
-   - 打开详细信息中的 **「在共享表单中显示」**，接收类型选 **URL** 和 **文本**。
-   - 动作 1：「拷贝到剪贴板」→ 快捷指令输入。
-   - 动作 2（可选）：「列表」填入 `保留原文`、`简体中文`、`English`、`日本語`、`繁体中文` →「从列表中选择」。
-   - 动作 3：Scriptable 的「运行脚本」（`XTRACT`），`Parameter` 选「快捷指令输入」，`Texts` 选上一步「已选项目」，关闭「运行时显示」。
-4. 首次运行允许网络、相册与通知权限。
+| Path | Description |
+|---|---|
+| `x-card.js` | Single source of truth for card HTML/CSS (`buildCardHTML`, `PROVIDER_ICONS`, `normalizeLang`) |
+| `server/server.mjs` | HTTP server, FxTwitter fetcher, universal multi-LLM translator, Playwright renderer |
+| `server/Dockerfile` & `docker-compose.yml` | Docker image (Node 22 + Chromium + Inter & Noto Sans SC variable fonts) + Cloudflare Tunnel |
+| `preview.html` & `preview_server.py` | Local browser preview for rapid template iteration |
+| `docs/examples/` | Live server-rendered showcase images |
 
 ---
 
-## 自定义设计
+## Credits & License
 
-全部样式位于 `x-card.js` 的 `buildCardHTML()`：
-
-- **品牌字与图标**：`CONFIG.brand` 与 `.brand svg`。
-- **默认主题**：`CONFIG.theme`（`auto` / `light` / `dark`）。
-- **边框渐变取色**：见页面内联脚本 `tint()`（灰度头像默认使用深灰）。
-- **字体**：服务端容器预装 `Inter` 与 `Noto Sans SC` 可变字体，可在 CSS 中自由调整字重（`100~900`）。
-
----
-
-## 致谢与许可
-
-- 推文与长文数据解析依赖公共接口 [FxTwitter / FixTweet](https://github.com/FixTweet/FxTwitter)。
-- Scriptable 端截图使用 [modern-screenshot](https://github.com/qq15725/modern-screenshot)（MIT）。
-- 本项目以 **MIT License** 开源，详见 [LICENSE](LICENSE)。
+- Post & X Article data powered by [FxTwitter / FixTweet](https://github.com/FixTweet/FxTwitter).
+- Local preview export uses [modern-screenshot](https://github.com/qq15725/modern-screenshot) (MIT).
+- Released under the **MIT License** — see [LICENSE](LICENSE).
